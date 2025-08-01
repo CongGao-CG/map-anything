@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OpenLayers - Points and Lines</title>
+    
+    <!-- OpenLayers CSS -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@v7.5.2/ol.css">
+    
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: Arial, sans-serif;
+        }
+        
+        #map {
+            width: 100%;
+            height: 60vh;
+        }
+        
+        .controls {
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        
+        .control-section {
+            margin-bottom: 20px;
+            padding: 15px;
+            background-color: white;
+            border-radius: 5px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        .control-section h3 {
+            margin-top: 0;
+        }
+        
+        input[type="number"] {
+            width: 120px;
+            padding: 5px;
+            margin: 5px;
+        }
+        
+        button {
+            padding: 8px 16px;
+            margin: 5px;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        
+        button:hover {
+            background-color: #0056b3;
+        }
+        
+        .clear-btn {
+            background-color: #dc3545;
+        }
+        
+        .clear-btn:hover {
+            background-color: #c82333;
+        }
+        
+        #pointsList, #linePointsList {
+            margin-top: 10px;
+            padding: 10px;
+            background-color: #f8f9fa;
+            border-radius: 4px;
+            min-height: 30px;
+        }
+        
+        .point-item {
+            display: inline-block;
+            margin: 2px;
+            padding: 4px 8px;
+            background-color: #e9ecef;
+            border-radius: 3px;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+    
+    <div class="controls">
+        <!-- Points Control Section -->
+        <div class="control-section">
+            <h3>Add Points</h3>
+            <div>
+                <label>Longitude: <input type="number" id="pointLon" step="0.0001" placeholder="-74.006" value="-74.006"></label>
+                <label>Latitude: <input type="number" id="pointLat" step="0.0001" placeholder="40.7128" value="40.7128"></label>
+                <button onclick="addPoint()">Add Point</button>
+                <button class="clear-btn" onclick="clearPoints()">Clear All Points</button>
+            </div>
+            <div id="pointsList"></div>
+        </div>
+        
+        <!-- Lines Control Section -->
+        <div class="control-section">
+            <h3>Add Lines</h3>
+            <div>
+                <label>Longitude: <input type="number" id="lineLon" step="0.0001" placeholder="-74.006"></label>
+                <label>Latitude: <input type="number" id="lineLat" step="0.0001" placeholder="40.7128"></label>
+                <button onclick="addLinePoint()">Add Point to Line</button>
+                <button onclick="drawLine()">Draw Line</button>
+                <button class="clear-btn" onclick="clearLinePoints()">Clear Line Points</button>
+                <button class="clear-btn" onclick="clearLines()">Clear All Lines</button>
+            </div>
+            <div id="linePointsList"></div>
+        </div>
+    </div>
+    
+    <!-- OpenLayers JS -->
+    <script src="https://cdn.jsdelivr.net/npm/ol@v7.5.2/dist/ol.js"></script>
+    
+    <script>
+        // Initialize the map
+        const map = new ol.Map({
+            target: 'map',
+            layers: [
+                new ol.layer.Tile({
+                    source: new ol.source.OSM()
+                })
+            ],
+            view: new ol.View({
+                center: ol.proj.fromLonLat([-74.006, 40.7128]), // New York City coordinates
+                zoom: 10
+            })
+        });
+        
+        // Create vector sources for points and lines
+        const pointSource = new ol.source.Vector();
+        const lineSource = new ol.source.Vector();
+        
+        // Create vector layers
+        const pointLayer = new ol.layer.Vector({
+            source: pointSource,
+            style: new ol.style.Style({
+                image: new ol.style.Circle({
+                    radius: 8,
+                    fill: new ol.style.Fill({
+                        color: '#ff0000'
+                    }),
+                    stroke: new ol.style.Stroke({
+                        color: '#ffffff',
+                        width: 2
+                    })
+                })
+            })
+        });
+        
+        const lineLayer = new ol.layer.Vector({
+            source: lineSource,
+            style: new ol.style.Style({
+                stroke: new ol.style.Stroke({
+                    color: '#0000ff',
+                    width: 3
+                })
+            })
+        });
+        
+        // Add layers to map
+        map.addLayer(pointLayer);
+        map.addLayer(lineLayer);
+        
+        // Array to store line points temporarily
+        let linePoints = [];
+        
+        // Function to add a point
+        function addPoint() {
+            const lon = parseFloat(document.getElementById('pointLon').value);
+            const lat = parseFloat(document.getElementById('pointLat').value);
+            
+            if (isNaN(lon) || isNaN(lat)) {
+                alert('Please enter valid longitude and latitude values');
+                return;
+            }
+            
+            // Create a point feature
+            const pointFeature = new ol.Feature({
+                geometry: new ol.geom.Point(ol.proj.fromLonLat([lon, lat]))
+            });
+            
+            // Add the feature to the source
+            pointSource.addFeature(pointFeature);
+            
+            // Update the points list display
+            updatePointsList();
+            
+            // Center the map on the new point
+            map.getView().animate({
+                center: ol.proj.fromLonLat([lon, lat]),
+                duration: 1000
+            });
+        }
+        
+        // Function to clear all points
+        function clearPoints() {
+            pointSource.clear();
+            updatePointsList();
+        }
+        
+        // Function to add a point to the line
+        function addLinePoint() {
+            const lon = parseFloat(document.getElementById('lineLon').value);
+            const lat = parseFloat(document.getElementById('lineLat').value);
+            
+            if (isNaN(lon) || isNaN(lat)) {
+                alert('Please enter valid longitude and latitude values');
+                return;
+            }
+            
+            linePoints.push([lon, lat]);
+            updateLinePointsList();
+            
+            // Clear input fields
+            document.getElementById('lineLon').value = '';
+            document.getElementById('lineLat').value = '';
+        }
+        
+        // Function to draw a line from the collected points
+        function drawLine() {
+            if (linePoints.length < 2) {
+                alert('Please add at least 2 points to draw a line');
+                return;
+            }
+            
+            // Convert coordinates to map projection
+            const transformedPoints = linePoints.map(point => ol.proj.fromLonLat(point));
+            
+            // Create a line feature
+            const lineFeature = new ol.Feature({
+                geometry: new ol.geom.LineString(transformedPoints)
+            });
+            
+            // Add the feature to the source
+            lineSource.addFeature(lineFeature);
+            
+            // Clear the temporary points array and update display
+            linePoints = [];
+            updateLinePointsList();
+            
+            // Fit the map view to show all features
+            const extent = lineSource.getExtent();
+            if (!ol.extent.isEmpty(extent)) {
+                map.getView().fit(extent, {
+                    padding: [50, 50, 50, 50],
+                    duration: 1000
+                });
+            }
+        }
+        
+        // Function to clear line points
+        function clearLinePoints() {
+            linePoints = [];
+            updateLinePointsList();
+        }
+        
+        // Function to clear all lines
+        function clearLines() {
+            lineSource.clear();
+            linePoints = [];
+            updateLinePointsList();
+        }
+        
+        // Function to update points list display
+        function updatePointsList() {
+            const pointsList = document.getElementById('pointsList');
+            const features = pointSource.getFeatures();
+            
+            if (features.length === 0) {
+                pointsList.innerHTML = '<em>No points added yet</em>';
+            } else {
+                pointsList.innerHTML = '<strong>Points:</strong><br>';
+                features.forEach((feature, index) => {
+                    const coords = ol.proj.toLonLat(feature.getGeometry().getCoordinates());
+                    pointsList.innerHTML += `<span class="point-item">Point ${index + 1}: [${coords[0].toFixed(4)}, ${coords[1].toFixed(4)}]</span>`;
+                });
+            }
+        }
+        
+        // Function to update line points list display
+        function updateLinePointsList() {
+            const linePointsList = document.getElementById('linePointsList');
+            
+            if (linePoints.length === 0) {
+                linePointsList.innerHTML = '<em>No line points added yet</em>';
+            } else {
+                linePointsList.innerHTML = '<strong>Line Points (in order):</strong><br>';
+                linePoints.forEach((point, index) => {
+                    linePointsList.innerHTML += `<span class="point-item">${index + 1}: [${point[0].toFixed(4)}, ${point[1].toFixed(4)}]</span>`;
+                });
+            }
+        }
+        
+        // Initialize displays
+        updatePointsList();
+        updateLinePointsList();
+    </script>
+</body>
+</html>
